@@ -399,8 +399,9 @@ function setKv(id, obj, labels = {}) {
 }
 function setText(id, v) { $(id).textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2); }
 function fmtUptime(ms) {
-  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
-  return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+  const hms = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  return d > 0 ? `${d}d ${hms}` : hms;
 }
 function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 function rgbCss(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
