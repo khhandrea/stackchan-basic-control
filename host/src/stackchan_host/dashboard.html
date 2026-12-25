@@ -98,7 +98,7 @@
   <h2>System</h2>
   <table class="kv" id="info"></table>
   <div class="row">
-    <button onclick="resetDefaults()" title="Reset face, screen, modal, LEDs, volume, camera and logs to defaults (servos excluded)">Reset to defaults</button>
+    <button onclick="resetDefaults()" title="Reset face, screen, modal, timer, LEDs, volume, camera and logs to defaults (servos excluded)">Reset to defaults</button>
     <button class="danger" id="btn-reboot">Reboot</button>
     <button class="danger" id="btn-poweroff">Power off</button>
   </div>
@@ -167,6 +167,22 @@
     <button onclick="call('modal.close')">Close</button>
     <span class="muted">0 = stays until closed. The button pressed is shown below.</span></div>
   <pre class="out" id="modal-out">-</pre>
+</section>
+
+<!-- Timer -->
+<section>
+  <h2>Timer<span class="sp"></span><button onclick="call('timer.get').then(showTimer)">Read</button></h2>
+  <div class="row"><label>Duration</label>
+    <input type="number" id="t-min" value="0" min="0" max="99"> min
+    <input type="number" id="t-sec" value="10" min="0" max="59"> s
+    <label class="chip"><input type="checkbox" id="t-display" checked> Show on screen</label></div>
+  <div class="row">
+    <button class="primary" onclick="startTimer()">Start</button>
+    <button onclick="call('timer.pause').then(showTimer)">Pause</button>
+    <button onclick="call('timer.resume').then(showTimer)">Resume</button>
+    <button onclick="call('timer.stop').then(showTimer)">Stop</button></div>
+  <table class="kv" id="timer"></table>
+  <div class="row muted">Last timer.done: <span id="t-done">-</span></div>
 </section>
 
 <!-- LEDs -->
@@ -323,7 +339,7 @@
 
 <script>
 'use strict';
-const EVENTS = ['touch.head','touch.screen','button','motion','proximity','power.usb','power.charge','power.low_battery','servo.fault','modal.result'];
+const EVENTS = ['touch.head','touch.screen','button','motion','proximity','power.usb','power.charge','power.low_battery','servo.fault','modal.result','timer.done'];
 const EXPRESSIONS = ['neutral','happy','unhappy','angry','sad','sleepy'];
 const DECORATORS = ['heart','angry','sweat','shy','question'];
 // key, label, min, max, step, default (firmware defaults)
@@ -523,8 +539,9 @@ function renderIdle() {
   if (!idleBase) return;
   const idle = idleBase.idle_s + (performance.now() - idleBase.at) / 1000, level = idleBase.level;
   for (const b of $('idle-levels').children) b.classList.toggle('sel', Number(b.dataset.level) === level);
+  const held = level === 1 && timerBase && timerBase.display && ['running', 'paused'].includes(timerBase.state);
   setKv('idle', {'Idle time': fmtMs(idle),
-    'Next level in': level < 3 ? `${fmtMs(Math.max(0, IDLE_START_S[level + 1] - idle))} (level ${level + 1})` : '-'});
+    'Next level in': held ? 'Held by timer' : level < 3 ? `${fmtMs(Math.max(0, IDLE_START_S[level + 1] - idle))} (level ${level + 1})` : '-'});
 }
 async function setIdleLevel(level) {
   const r = await call('idle.set_level', {level});
@@ -580,6 +597,24 @@ function showModal() {
   if (val('m-title')) p.title = val('m-title');
   if (val('m-body')) p.body = val('m-body');
   call('modal.show', p).then(() => call('modal.get')).then(r => setText('modal-out', r));
+}
+
+// ---------- timer ----------
+let timerBase = null;  // {timer.get result, at}
+function showTimer(t) { timerBase = {...t, at: performance.now()}; renderTimer(); }
+function timerLeftMs() {
+  const t = timerBase;
+  return t.state === 'running' ? Math.max(0, t.remaining_ms - (performance.now() - t.at)) : t.remaining_ms;
+}
+function renderTimer() {
+  if (!timerBase) return;
+  const mmss = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  setKv('timer', {'State': timerBase.state, 'ID': timerBase.id, 'Remaining': mmss(Math.ceil(timerLeftMs() / 1000)),
+    'Duration': mmss(timerBase.duration_s), 'On screen': timerBase.display ? 'Yes' : 'No'});
+}
+// No range check here: out-of-range values reach the device and show its error
+function startTimer() {
+  call('timer.start', {duration_s: num('t-min') * 60 + num('t-sec'), display: $('t-display').checked}).then(showTimer);
 }
 
 // ---------- LEDs ----------
@@ -865,6 +900,10 @@ function onEvent(p) {
             name === 'error' || name === 'servo.fault' ? 'E' : '');
   if (name === 'boot') { toast('Device booted: re-applying subscriptions and streams', true); setTimeout(refreshAll, 300); }
   if (name === 'modal.result') setText('modal-out', rest);
+  if (name === 'timer.done') {
+    setText('t-done', `${now()} ${JSON.stringify(rest)}`);
+    call('timer.get', null, 5, true).then(showTimer, ignore);
+  }
   if (name === 'servo.fault') { toast(`Servo fault: ${rest.servo} ${rest.kind} (power cut)`); call('servo.get', null, 5, true).then(showServo, ignore); }
   if (name === 'touch.screen') touchMark(rest.x, rest.y, rest.kind);
   if (name === 'touch.head') headKind(rest.zone, rest.kind);
@@ -899,6 +938,7 @@ async function refreshAll() {
     for (const key in RT) await applyRealtime(key);
     await loadInfo();
     call('idle.get', null, 5, true).then(r => showIdle(r.idle_s, r.level), ignore);
+    call('timer.get', null, 5, true).then(showTimer, ignore);
     await Promise.allSettled([loadFace(), loadLeds(), call('servo.get').then(showServo), loadTime(),
       call('light.get').then(showLight), call('imu.get').then(onImu), call('touch.get').then(showTouch),
       call('button.get').then(showButton), call('sys.status').then(showStatus), call('audio.get').then(showAudio)]);
@@ -908,7 +948,7 @@ async function resetDefaults() {
   const steps = [
     ['face.set_expression', {name: 'neutral'}], ['face.set_params', faceDefaults()],
     ...DECORATORS.map(d => ['face.set_decorator', {name: d, on: false}]),
-    ['face.set_auto', {on: true}], ['modal.close'],
+    ['face.set_auto', {on: true}], ['modal.close'], ['timer.stop'],
     ['display.power', {on: true}], ['display.set_brightness', {value: 128}],
     ['led.set_effect', {name: 'none'}], ['led.set_all', {color: [0, 0, 0]}], ['led.set_brightness', {value: 100}],
     ['audio.set_volume', {value: 45}], ['camera.set_resolution', {size: 'qvga'}],
@@ -968,6 +1008,7 @@ function init() {
   bindRange('min-speed', v => v + '°/s');
   setInterval(doPing, 3000);
   setInterval(renderIdle, 1000);
+  setInterval(renderTimer, 250);
   $('idle-levels').onclick = e => { if (e.target.dataset.level !== undefined) setIdleLevel(Number(e.target.dataset.level)); };
   connect();
 }

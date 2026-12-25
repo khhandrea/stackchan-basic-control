@@ -1,4 +1,4 @@
-// Display task: renders the face and modal at up to 30 fps.
+// Display task: renders the face (or the timer) and modal at up to 30 fps.
 // Methods: display.set_brightness, display.power.
 #pragma once
 

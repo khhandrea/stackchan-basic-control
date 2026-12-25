@@ -12,6 +12,7 @@
 #include "poller.h"
 #include "rpc.h"
 #include "servo.h"
+#include "timer.h"
 
 namespace idle {
 namespace {
@@ -34,6 +35,7 @@ int64_t nowMs() {
 }
 
 Stage stageFor(int64_t idle_ms) {
+    if (idle_ms >= kSleepyMs && timer::shown()) return Sleepy;  // keep the screen lit
     if (idle_ms >= kPowerSaveMs) return PowerSave;
     if (idle_ms >= kDimMs) return Dim;
     if (idle_ms >= kSleepyMs) return Sleepy;
@@ -79,7 +81,8 @@ void fillState(cJSON* obj) {
     cJSON_AddNumberToObject(obj, "idle_s", static_cast<double>(idle_ms / 1000));
     cJSON_AddNumberToObject(obj, "level", stage);
     cJSON_AddStringToObject(obj, "stage", kStageNames[stage]);
-    if (stage < PowerSave) {
+    bool held = stage == Sleepy && timer::shown();
+    if (stage < PowerSave && !held) {
         cJSON_AddNumberToObject(obj, "next_in_s", static_cast<double>((kStageStartMs[stage + 1] - idle_ms) / 1000));
     } else {
         cJSON_AddNullToObject(obj, "next_in_s");
@@ -101,7 +104,7 @@ cJSON* setLevel(const cJSON* params, rpc::Error* err) {
     cJSON* obj = cJSON_CreateObject();
     xSemaphoreTake(mutex, portMAX_DELAY);
     last_ms = nowMs() - kStageStartMs[level];
-    apply(static_cast<Stage>(level));
+    apply(stageFor(kStageStartMs[level]));
     fillState(obj);
     xSemaphoreGive(mutex);
     return obj;

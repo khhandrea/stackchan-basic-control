@@ -13,6 +13,7 @@ namespace {
 constexpr const char* kNames[] = {
     "touch.head", "touch.screen", "button",          "motion",       "proximity",
     "power.usb",  "power.charge", "power.low_battery", "servo.fault", "modal.result",
+    "timer.done",
 };
 constexpr int kCount = sizeof(kNames) / sizeof(kNames[0]);
 

@@ -120,6 +120,7 @@ Human-readable debug text, including firmware logs and the periodic power log.
 | `power.low_battery` | `batt_pct`, `batt_mv` |
 | `servo.fault` | `servo` (`yaw` / `pitch`), `kind` (`overheat` / `overload` / `stall` / `bus_error`); servo power is cut |
 | `modal.result` | `button` (`ok` / `yes` / `no`) or `timeout: true` |
+| `timer.done` | `id`, `duration_s` |
 | `error` | `kind` (`sensor_init` / `i2c` / `low_memory`), `detail` |
 
 Subscription groups: `touch` (both touch events), `power` (all `power.*`), and each remaining event name.
@@ -189,6 +190,23 @@ Event details:
 | `display.set_brightness` | `value` (0–255) | `{}` |
 | `display.power` | `on` | `{}` |
 
+### Timer
+
+One countdown timer. `timer.start` answers at once; the end is reported by the `timer.done` event (subscribe first). If the event may have been missed, `timer.get` returns `state` `done` with the same `id`.
+
+| Method | Params | Result |
+|---|---|---|
+| `timer.get` | — | `state` (`idle` / `running` / `paused` / `done`), `id`, `duration_s`, `remaining_ms`, `display` |
+| `timer.start` | `duration_s` (integer, 1–5999 = 99:59), optional `display` (bool, default true) | Same as `timer.get`; replaces a current timer without an event |
+| `timer.pause` | — | Same as `timer.get`; `-32001` if not running |
+| `timer.resume` | — | Same as `timer.get`; `-32001` if not paused |
+| `timer.stop` | — | Same as `timer.get` (`state` `idle`); no event |
+
+- `id` counts up from 1 per `timer.start` and restarts on reboot; a reboot also discards the timer
+- `display`: black screen with a white ring erased clockwise from the top and the remaining time as `MM:SS` (rounded up) in the center; replaces the face until the timer ends or is stopped. A modal is drawn on top
+- While shown (running or paused) idle does not go past level 1, so the screen stays lit; servo power still goes off
+- The end counts as an interaction: it wakes the device from any idle level (including servo power)
+
 ### Servos
 
 Servo power is on by default: about 2 s after boot the device powers the servos on (same checks as `servo.power` `on: true`) and holds the present position. Idle level 1 and deeper cut servo power; waking powers them on again. `servo.power` `on: false` or a `servo.fault` keeps them off until `servo.power` `on: true`; a failed automatic power-on sends an `error` event (`kind` `servo_power`) and is not retried until `servo.power` `on: true`. Angles use the zero positions calibrated by the official firmware (NVS `servo`).
@@ -245,10 +263,11 @@ With no interaction the firmware steps down; any interaction restores the previo
 
 | Method | Params | Result |
 |---|---|---|
-| `idle.get` | — | `idle_s`, `level`, `stage`, `next_in_s` (`null` at level 3) |
+| `idle.get` | — | `idle_s`, `level`, `stage`, `next_in_s` (`null` at level 3 or while held by a shown timer) |
 | `idle.set_level` | `level` (0–3) | Same as `idle.get`; jumps to the level as if idle for its start time (e.g. level 1 → level 2 after 20 min). Passive: does not wake |
 
 - Interaction: any request except passive ones (`*.get`, `sys.ping` / `info` / `status`, `rpc.list`, `stream.*`, `sys.subscribe` / `unsubscribe`, `display.capture`, `camera.snapshot`, `i2c.scan` / `read`, `log.*`), a screen touch, a head touch, the power button
+- A timer on screen holds the level at 1 or below; the end of any timer counts as an interaction (see Timer)
 - The waking request itself then runs normally (e.g. `led.set_all` during power save wakes and sets the LEDs)
 
 ### Reactions

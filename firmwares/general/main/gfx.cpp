@@ -71,6 +71,24 @@ void fillRing(const Band& b, float cx, float cy, float r_outer, float r_inner, u
               });
 }
 
+void fillRingFrom(const Band& b, float cx, float cy, float r_outer, float r_inner, float start, uint16_t color) {
+    // Direction of the start angle (y points down)
+    const float sx = sinf(start);
+    const float sy = -cosf(start);
+    const bool past_half = start > 3.14159265f;
+    fillShape(b, static_cast<int>(cx - r_outer - 1), static_cast<int>(cy - r_outer - 1),
+              static_cast<int>(cx + r_outer + 1), static_cast<int>(cy + r_outer + 1), color, [=](float x, float y) {
+                  float dx = x - cx;
+                  float dy = y - cy;
+                  float d = dx * dx + dy * dy;
+                  if (d > r_outer * r_outer || d < r_inner * r_inner) {
+                      return false;
+                  }
+                  bool after_start = sx * dy - sy * dx >= 0;  // within 180 degrees clockwise of start
+                  return past_half ? dx < 0 && after_start : dx < 0 || after_start;
+              });
+}
+
 void fillHeart(const Band& b, float cx, float cy, float size, uint16_t color) {
     float k = 1.3f / (size / 2);  // map the half size to ~1.3 heart units
     fillShape(b, static_cast<int>(cx - size), static_cast<int>(cy - size), static_cast<int>(cx + size),
@@ -129,21 +147,22 @@ const uint8_t* glyph(uint32_t cp, bool* wide) {
     return font16_start + (cp - kAsciiFirst) * kAsciiBytes;
 }
 
-void drawGlyph(const Band& b, int x, int y, uint32_t cp, uint16_t color) {
+void drawGlyph(const Band& b, int x, int y, uint32_t cp, uint16_t color, int scale = 1) {
     bool wide;
     const uint8_t* g = glyph(cp, &wide);
     int w = wide ? 16 : 8;
-    for (int row = 0; row < kFontHeight; row++) {
+    for (int row = 0; row < kFontHeight * scale; row++) {
         int sy = y + row;
         if (sy < b.y0 || sy >= b.y0 + b.rows) {
             continue;
         }
-        uint16_t bits = wide ? static_cast<uint16_t>((g[row * 2] << 8) | g[row * 2 + 1])
-                             : static_cast<uint16_t>(g[row] << 8);
+        int src = row / scale;
+        uint16_t bits = wide ? static_cast<uint16_t>((g[src * 2] << 8) | g[src * 2 + 1])
+                             : static_cast<uint16_t>(g[src] << 8);
         uint16_t* line = b.px + (sy - b.y0) * b.width;
-        for (int col = 0; col < w; col++) {
+        for (int col = 0; col < w * scale; col++) {
             int sx = x + col;
-            if ((bits & (0x8000 >> col)) && sx >= 0 && sx < b.width) {
+            if ((bits & (0x8000 >> (col / scale))) && sx >= 0 && sx < b.width) {
                 line[sx] = color;
             }
         }
@@ -207,6 +226,13 @@ void drawTextN(const Band& b, int x, int y, const char* s, int n, uint16_t color
 
 void drawText(const Band& b, int x, int y, const char* s, uint16_t color, bool bold) {
     drawTextN(b, x, y, s, 1 << 30, color, bold);
+}
+
+void drawTextScaled(const Band& b, int x, int y, const char* s, int scale, uint16_t color) {
+    while (uint32_t cp = nextCodepoint(&s)) {
+        drawGlyph(b, x, y, cp, color, scale);
+        x += glyphWidth(cp) * scale;
+    }
 }
 
 }  // namespace gfx

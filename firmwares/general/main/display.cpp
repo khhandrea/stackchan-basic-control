@@ -16,6 +16,7 @@
 #include "modal.h"
 #include "power.h"
 #include "rpc.h"
+#include "timer.h"
 
 namespace display {
 namespace {
@@ -45,10 +46,15 @@ void renderFrame(int64_t now) {
     // Decide at the frame start, so a capture always holds one complete frame
     const bool capturing = capture_requested.load();
     face::update(now);
+    const bool timer_shown = timer::update(now);
     modal::update(now);
     for (int y0 = 0; y0 < lcd::kHeight; y0 += lcd::kBandHeight) {
         gfx::Band band{lcd::acquireBand(), lcd::kWidth, y0, lcd::kBandHeight};
-        face::render(band);
+        if (timer_shown) {
+            timer::render(band);
+        } else {
+            face::render(band);
+        }
         modal::render(band);
         if (capturing) {
             memcpy(capture_buf + y0 * lcd::kWidth, band.px, lcd::kWidth * lcd::kBandHeight * sizeof(uint16_t));
@@ -163,6 +169,7 @@ bool init() {
 void registerMethods() {
     face::registerMethods();
     modal::registerMethods();
+    timer::registerMethods();
     rpc::registerMethods(kMethods, sizeof(kMethods) / sizeof(kMethods[0]));
 }
 

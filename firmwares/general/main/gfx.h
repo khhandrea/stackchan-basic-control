@@ -27,6 +27,8 @@ void fillEllipse(const Band& b, float cx, float cy, float rx, float ry, float an
 // Rotated rounded rectangle (w x h, corner radius r).
 void fillRoundRect(const Band& b, float cx, float cy, float w, float h, float r, float angle, uint16_t color);
 void fillRing(const Band& b, float cx, float cy, float r_outer, float r_inner, uint16_t color);
+// Ring with its first part removed: starts at angle start (radians, 0-2π) clockwise from the top, ends at the top.
+void fillRingFrom(const Band& b, float cx, float cy, float r_outer, float r_inner, float start, uint16_t color);
 void fillHeart(const Band& b, float cx, float cy, float size, uint16_t color);
 // Water drop: round bottom of radius r, pointed top.
 void fillDrop(const Band& b, float cx, float cy, float r, uint16_t color);
@@ -60,5 +62,7 @@ int textWidth(const char* utf8);
 void drawText(const Band& b, int x, int y, const char* utf8, uint16_t color, bool bold = false);
 // Draws n code points starting at utf8 (used for wrapped lines).
 void drawTextN(const Band& b, int x, int y, const char* utf8, int n, uint16_t color, bool bold = false);
+// Draws one line of text with every font pixel enlarged to scale x scale.
+void drawTextScaled(const Band& b, int x, int y, const char* utf8, int scale, uint16_t color);
 
 }  // namespace gfx

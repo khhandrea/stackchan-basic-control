@@ -29,6 +29,7 @@ General-purpose firmware for StackChan (M5Stack K151). It runs standalone, needs
 | Power | USB attach / detach, charge start / done / stop, low battery |
 | Servo fault | Overheat, overload, stall, bus error (servo power cut automatically) |
 | Modal result | Button pressed or timeout |
+| Timer done | Countdown finished |
 | Error | Sensor init failure, I2C error, low memory |
 
 ## Reads
@@ -46,6 +47,7 @@ General-purpose firmware for StackChan (M5Stack K151). It runs standalone, needs
 | `time` | RTC time |
 | `face` | Current expression and face parameters |
 | `modal` | Current modal message |
+| `timer` | Timer state, remaining time |
 | `snapshot` | Single camera JPEG (base64) |
 | `info` | Firmware version, build date, MAC |
 
@@ -60,6 +62,7 @@ General-purpose firmware for StackChan (M5Stack K151). It runs standalone, needs
 | Decorators | Heart, angry mark, sweat, shy, question mark |
 | Auto motion | Blink, random gaze (saccades), reactions to head touch / shake / motion; on / off |
 | Modal message | Title and body, timeout or persistent, buttons (OK / Yes-No), close |
+| Timer | Countdown up to 99:59, start / pause / resume / stop; optional full-screen ring and `MM:SS` |
 | Screen | Brightness, on / off |
 
 ### Servos
@@ -103,7 +106,7 @@ General-purpose firmware for StackChan (M5Stack K151). It runs standalone, needs
 
 ## Idle
 
-With no interaction (state-changing command, touch, button): 10 min sleepy face and servo power off, 30 min backlight dimmed to 64, 60 min power save (screen off, LED 0 blinking red). Any interaction restores the previous state; `idle.set_level` jumps to a level. See [PROTOCOL](PROTOCOL.md#idle).
+With no interaction (state-changing command, touch, button): 10 min sleepy face and servo power off, 30 min backlight dimmed to 64, 60 min power save (screen off, LED 0 blinking red). Any interaction restores the previous state; a timer on screen keeps it lit; `idle.set_level` jumps to a level. See [PROTOCOL](PROTOCOL.md#idle).
 
 ## Battery
 
@@ -131,6 +134,7 @@ On USB the default storage charge mode keeps the battery between 40 % and 60 % (
 | `main/i2c_bus`, `board` | Internal I2C bus; AW9523 setup, LCD reset, panel detection |
 | `main/power` | AXP2101, INA226, chip temperature, power key: `sys.status`, `sys.power_off`, `button.get`, `log.*` |
 | `main/lcd`, `gfx`, `face`, `modal`, `display` | LCD driver, band renderer and 16 px font, face, modal, 30 fps display task |
+| `main/timer` | Countdown timer, its screen and `timer.done` |
 | `main/touch` | FT6336 screen touch, Si12T head touch |
 | `main/imu`, `light`, `rtc` | BMI270 + BMM150 and motion events, LTR-553, BM8563 |
 | `main/led` | 12 RGB LEDs via the PY32L020 |

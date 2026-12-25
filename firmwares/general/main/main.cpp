@@ -22,6 +22,7 @@
 #include "rtc.h"
 #include "servo.h"
 #include "streams.h"
+#include "timer.h"
 #include "touch.h"
 
 static const char* TAG = "main";
@@ -72,6 +73,7 @@ extern "C" void app_main() {
     servo::start();
     idle::start();
     react::start();
+    timer::start();
     poller::start();
     display::start();
 
